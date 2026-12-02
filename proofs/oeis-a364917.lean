@@ -1,6 +1,12 @@
 import OMAStatements.S_oeis_a364917
 import Mathlib
+/-!
+This file shortens the proof by Mushfique Shahriar Aurnab in pull request 180894.
+https://github.com/lefttosolve2/open-math-agents/pull/180894
 
+The shorter argument uses Sylow conjugacy, the order formula for general linear groups,
+and one transvection lemma for both dimensions.
+-/
 
 namespace Oeisa364917M1
 
@@ -1073,23 +1079,10 @@ namespace Oeisa364917M3
 
 abbrev GL3 := Matrix.GeneralLinearGroup (Fin 3) (ZMod 2)
 
-lemma zmod2_isUnit_iff (x : ZMod 2) : IsUnit x ↔ x = 1 := by
-  fin_cases x
-  · exact ⟨fun h => absurd h not_isUnit_zero, fun h => by cases h⟩
-  · exact ⟨fun _ => rfl, fun _ => isUnit_one⟩
-
 lemma zmod2_ne_one {x : ZMod 2} (hx : x ≠ 1) : x = 0 := by
   fin_cases x
   · rfl
   · exact absurd rfl hx
-
-noncomputable def gl3EquivDetOne : GL3 ≃ { M : Matrix (Fin 3) (Fin 3) (ZMod 2) // M.det = 1 } where
-  toFun g := ⟨g.1, by
-    have hu : IsUnit g.1.det := (Matrix.GeneralLinearGroup.det g).isUnit
-    exact (zmod2_isUnit_iff _).mp hu⟩
-  invFun M := Matrix.nonsingInvUnit M.1 (by rw [M.2]; exact isUnit_one)
-  left_inv g := by ext i j; rfl
-  right_inv M := by ext i j; rfl
 
 abbrev B3 := Bool × Bool × Bool
 
@@ -1110,153 +1103,21 @@ def vecEquivB3 : (Fin 3 → ZMod 2) ≃ B3 where
     rcases b with ⟨a, b1, c⟩
     cases a <;> cases b1 <;> cases c <;> rfl
 
-def det3 (a b c : B3) : ZMod 2 :=
-  (b3ToVec a 0) * ((b3ToVec b 1) * (b3ToVec c 2) + (b3ToVec b 2) * (b3ToVec c 1)) +
-  (b3ToVec a 1) * ((b3ToVec b 2) * (b3ToVec c 0) + (b3ToVec b 0) * (b3ToVec c 2)) +
-  (b3ToVec a 2) * ((b3ToVec b 0) * (b3ToVec c 1) + (b3ToVec b 1) * (b3ToVec c 0))
-
-lemma det_eq_det3 (M : Matrix (Fin 3) (Fin 3) (ZMod 2)) :
-    M.det = det3 (vecToB3 (M 0)) (vecToB3 (M 1)) (vecToB3 (M 2)) := by
-  have hv : ∀ v : Fin 3 → ZMod 2, ∀ i : Fin 3, b3ToVec (vecToB3 v) i = v i :=
-    fun v i => congrFun (vecEquivB3.left_inv v) i
-  have hrow : ∀ r : Fin 3,
-      b3ToVec (vecToB3 (M r)) 0 = M r 0 ∧
-      b3ToVec (vecToB3 (M r)) 1 = M r 1 ∧
-      b3ToVec (vecToB3 (M r)) 2 = M r 2 := by
-    intro r
-    exact ⟨hv (M r) 0, hv (M r) 1, hv (M r) 2⟩
-  rcases hrow 0 with ⟨r00, r01, r02⟩
-  rcases hrow 1 with ⟨r10, r11, r12⟩
-  rcases hrow 2 with ⟨r20, r21, r22⟩
-  rw [Matrix.det_fin_three]
-  dsimp only [det3]
-  rw [r00, r01, r02, r10, r11, r12, r20, r21, r22]
-  have hz : ∀ x y : ZMod 2, x - y = x + y := fun x y => by fin_cases x <;> fin_cases y <;> decide
-  simp only [hz]
-  generalize M 0 0 = a00
-  generalize M 0 1 = a01
-  generalize M 0 2 = a02
-  generalize M 1 0 = a10
-  generalize M 1 1 = a11
-  generalize M 1 2 = a12
-  generalize M 2 0 = a20
-  generalize M 2 1 = a21
-  generalize M 2 2 = a22
-  ring
-
-def mat3EquivB3 : Matrix (Fin 3) (Fin 3) (ZMod 2) ≃ B3 × B3 × B3 where
-  toFun M := (vecToB3 (M 0), vecToB3 (M 1), vecToB3 (M 2))
-  invFun t := Matrix.of ![b3ToVec t.1, b3ToVec t.2.1, b3ToVec t.2.2]
-  left_inv M := by
-    ext i j
-    fin_cases i <;> exact congrFun (vecEquivB3.left_inv (M _)) j
-  right_inv t := by
-    rcases t with ⟨a, b, c⟩
-    refine Prod.ext ?_ (Prod.ext ?_ ?_)
-    · exact vecEquivB3.right_inv a
-    · exact vecEquivB3.right_inv b
-    · exact vecEquivB3.right_inv c
-
 lemma card_GL3 : Nat.card GL3 = 168 := by
-  rw [Nat.card_eq_fintype_card, Fintype.card_congr gl3EquivDetOne]
-  have e : { M : Matrix (Fin 3) (Fin 3) (ZMod 2) // M.det = 1 } ≃
-      { t : B3 × B3 × B3 // det3 t.1 t.2.1 t.2.2 = 1 } :=
-    Equiv.subtypeEquiv mat3EquivB3 (fun M => by
-      simp only [mat3EquivB3, Equiv.coe_fn_mk]
-      rw [det_eq_det3 M])
-  rw [Fintype.card_congr e, Fintype.card_subtype, Finset.card_filter]
-  rw [Fintype.sum_prod_type]
-  conv_lhs =>
-    arg 2
-    ext x
-    rw [Fintype.sum_prod_type]
-  have hsum : (∑ x : B3, ∑ y : B3, ∑ z : B3, if det3 x y z = 1 then (1 : ℕ) else 0) =
-      ∑ x : B3, ∑ y : B3, (Finset.univ.filter (fun z : B3 => det3 x y z = 1)).card := by
-    simp only [Finset.card_filter]
-  have hcnt : (∑ x : B3, ∑ y : B3, (Finset.univ.filter (fun z : B3 => det3 x y z = 1)).card) = 168 := by
-    decide
-  rw [hsum, hcnt]
+  rw [Matrix.card_GL_field, ZMod.card]
+  decide
 
 lemma center_GL3 : Subgroup.center GL3 = ⊥ := by
-  rw [eq_bot_iff]
-  intro g hg
-  rw [Subgroup.mem_center_iff] at hg
-  have hsingle_sq : ∀ i j : Fin 3, i ≠ j →
-      (1 + Matrix.single i j (1 : ZMod 2)) * (1 + Matrix.single i j (1 : ZMod 2)) = 1 := by
-    intro i j hij
-    ext r c
-    rw [Matrix.mul_apply, Fin.sum_univ_three]
-    fin_cases r <;> fin_cases c <;> fin_cases i <;> fin_cases j <;>
-      first | exact absurd rfl hij | simp <;> decide
-  have hcomm : ∀ i j : Fin 3, i ≠ j →
-      Matrix.single i j (1 : ZMod 2) * g.1 = g.1 * Matrix.single i j (1 : ZMod 2) := by
-    intro i j hij
-    let e : GL3 := ⟨1 + Matrix.single i j 1, 1 + Matrix.single i j 1,
-      hsingle_sq i j hij, hsingle_sq i j hij⟩
-    have hge := congrArg Units.val (hg e)
-    have h1 : (e * g).1 = g.1 + Matrix.single i j 1 * g.1 := by
-      change (1 + Matrix.single i j 1) * g.1 = _
-      rw [Matrix.add_mul, Matrix.one_mul]
-    have h2 : (g * e).1 = g.1 + g.1 * Matrix.single i j 1 := by
-      change g.1 * (1 + Matrix.single i j 1) = _
-      rw [Matrix.mul_add, Matrix.mul_one]
-    rw [h1, h2] at hge
-    exact add_left_cancel hge
-  have hoff : ∀ a b : Fin 3, a ≠ b → g.1 a b = 0 := by
-    intro a b hab
-    obtain ⟨i, hia, hib⟩ : ∃ i : Fin 3, i ≠ a ∧ i ≠ b := by
-      fin_cases a <;> fin_cases b <;> first | exact absurd rfl hab | decide
-    have hc := congrFun (congrFun (hcomm i a hia) i) b
-    rw [Matrix.mul_apply, Matrix.mul_apply, Fin.sum_univ_three, Fin.sum_univ_three] at hc
-    fin_cases i <;> fin_cases a <;> fin_cases b <;>
-      first
-      | exact absurd rfl hab
-      | exact absurd rfl hia
-      | exact absurd rfl hib
-      | (simp only [Matrix.single_apply] at hc; simpa using hc)
-  have hdiag : ∀ i j : Fin 3, g.1 i i = g.1 j j := by
-    intro i j
-    by_cases hij : i = j
-    · subst hij; rfl
-    · have hc := congrFun (congrFun (hcomm i j hij) i) j
-      rw [Matrix.mul_apply, Matrix.mul_apply, Fin.sum_univ_three, Fin.sum_univ_three] at hc
-      fin_cases i <;> fin_cases j <;>
-        first
-        | exact absurd rfl hij
-        | (simp only [Matrix.single_apply] at hc; simpa using hc.symm)
-  have hd : g.1.det = 1 := (gl3EquivDetOne g).2
-  have h00 : g.1 0 0 = 1 := by
-    have h10 : g.1 1 0 = 0 := hoff 1 0 (by decide)
-    have h20 : g.1 2 0 = 0 := hoff 2 0 (by decide)
-    have h01 : g.1 0 1 = 0 := hoff 0 1 (by decide)
-    have h21 : g.1 2 1 = 0 := hoff 2 1 (by decide)
-    have h02 : g.1 0 2 = 0 := hoff 0 2 (by decide)
-    have h12 : g.1 1 2 = 0 := hoff 1 2 (by decide)
-    have d1 : g.1 1 1 = g.1 0 0 := hdiag 1 0
-    have d2 : g.1 2 2 = g.1 0 0 := hdiag 2 0
-    rw [Matrix.det_fin_three] at hd
-    rw [h10, h20, h01, h21, h02, h12, d1, d2] at hd
-    simp only [mul_zero, zero_mul, sub_zero, add_zero] at hd
-    by_contra hne
-    have h0 : g.1 0 0 = 0 := zmod2_ne_one hne
-    rw [h0] at hd
-    revert hd
-    decide
-  rw [Subgroup.mem_bot]
-  ext i j
-  change g.1 i j = (1 : Matrix (Fin 3) (Fin 3) (ZMod 2)) i j
-  by_cases hij : i = j
-  · subst hij
-    rw [Matrix.one_apply_eq, hdiag i 0, h00]
-  · rw [Matrix.one_apply_ne hij, hoff i j hij]
+  rw [Matrix.GeneralLinearGroup.center_eq_range_scalar, eq_bot_iff]
+  rintro _ ⟨a, rfl⟩
+  have ha : a = 1 := (by decide : ∀ x : (ZMod 2)ˣ, x = 1) a
+  simp [ha]
 
 def X_mat : Matrix (Fin 3) (Fin 3) (ZMod 2) := !![0, 0, 1; 1, 0, 1; 0, 1, 0]
 def T0_mat : Matrix (Fin 3) (Fin 3) (ZMod 2) := !![0, 0, 1; 0, 1, 0; 1, 0, 0]
-def X_inv_mat : Matrix (Fin 3) (Fin 3) (ZMod 2) := !![0, 0, 1; 1, 0, 0; 0, 1, 1]
 
 def X : GL3 := ⟨X_mat, X_mat ^ 6, by decide, by decide⟩
 def T0 : GL3 := ⟨T0_mat, T0_mat, by decide, by decide⟩
-def X_inv : GL3 := ⟨X_inv_mat, X_inv_mat ^ 6, by decide, by decide⟩
 
 lemma orderOf_X : orderOf X = 7 := by
   rw [orderOf_eq_iff (by norm_num)]
@@ -1305,19 +1166,6 @@ def transv (i j : Fin 3) (hij : i ≠ j) : GL3 :=
       fin_cases r <;> fin_cases c <;> fin_cases i <;> fin_cases j <;>
         first | exact absurd rfl hij | simp <;> decide⟩
 
-lemma transv_mul_apply (i j : Fin 3) (hij : i ≠ j) (M : Matrix (Fin 3) (Fin 3) (ZMod 2)) (r c : Fin 3) :
-    ((transv i j hij).1 * M) r c = if r = i then M i c + M j c else M r c := by
-  change ((1 + Matrix.single i j (1 : ZMod 2)) * M) r c = _
-  rw [Matrix.add_mul, Matrix.one_mul, Matrix.add_apply, Matrix.mul_apply]
-  by_cases hri : r = i
-  · subst hri
-    rw [Fin.sum_univ_three, if_pos rfl]
-    fin_cases r <;> fin_cases j <;> first | exact absurd rfl hij | simp
-  · have hrow : (∑ x : Fin 3, Matrix.single i j (1 : ZMod 2) r x * M x c) = 0 := by
-      refine Finset.sum_eq_zero (fun x _ => ?_)
-      simp [Ne.symm hri]
-    rw [hrow, if_neg hri, add_zero]
-
 lemma comm_transv (i j k : Fin 3) (hij : i ≠ j) (hik : i ≠ k) (hkj : k ≠ j) :
     transv i k hik * transv k j hkj * (transv i k hik)⁻¹ * (transv k j hkj)⁻¹ =
       transv i j hij := by
@@ -1331,127 +1179,36 @@ lemma comm_transv (i j k : Fin 3) (hij : i ≠ j) (hik : i ≠ k) (hkj : k ≠ j
     | exact absurd rfl hkj
     | decide
 
-lemma closure_transv_eq_top :
-    Subgroup.closure { g : GL3 | ∃ (i j : Fin 3) (hij : i ≠ j), g = transv i j hij } = ⊤ := by
-  let S := Subgroup.closure { g : GL3 | ∃ (i j : Fin 3) (hij : i ≠ j), g = transv i j hij }
-  have hmem : ∀ i j (hij : i ≠ j), transv i j hij ∈ S :=
-    fun i j hij => Subgroup.subset_closure ⟨i, j, hij, rfl⟩
-  have hclear : ∀ (r i c : Fin 3) (hri : r ≠ i) (M : GL3), M.1 i c = 1 →
-      ∃ t ∈ S, (t * M).1 r c = 0 ∧
-        (∀ r' ≠ r, ∀ c', (t * M).1 r' c' = M.1 r' c') ∧
-        (∀ c', M.1 i c' = 0 → (t * M).1 r c' = M.1 r c') := by
-    intro r i c hri M hi
-    by_cases hrc : M.1 r c = 1
-    · refine ⟨transv r i hri, hmem r i hri, ?_, ?_, ?_⟩
-      · change ((transv r i hri).1 * M.1) r c = 0
-        rw [transv_mul_apply, if_pos rfl, hrc, hi]; decide
-      · intro r' hr' c'
-        change ((transv r i hri).1 * M.1) r' c' = M.1 r' c'
-        rw [transv_mul_apply, if_neg hr']
-      · intro c' hic'
-        change ((transv r i hri).1 * M.1) r c' = M.1 r c'
-        rw [transv_mul_apply, if_pos rfl, hic', add_zero]
-    · exact ⟨1, S.one_mem, by simpa using zmod2_ne_one hrc,
-        fun _ _ _ => by rw [one_mul], fun _ _ => by rw [one_mul]⟩
-  rw [eq_top_iff]
+theorem closure_binary_transvections (n : ℕ)
+    (gen : ∀ i j : Fin n, i ≠ j → Matrix.GeneralLinearGroup (Fin n) (ZMod 2))
+    (val_gen : ∀ i j hij, (gen i j hij).val = Matrix.transvection i j 1) :
+    Subgroup.closure {g | ∃ i j hij, g = gen i j hij} = ⊤ := by
+  let S := Subgroup.closure {g | ∃ i j hij, g = gen i j hij}
+  apply top_unique
   intro g _
-  have step1 : ∃ p1 ∈ S, (p1 * g).1 0 0 = 1 := by
-    by_cases h00 : g.1 0 0 = 1
-    · exact ⟨1, S.one_mem, by simpa using h00⟩
-    · have h00_0 : g.1 0 0 = 0 := zmod2_ne_one h00
-      by_cases h10 : g.1 1 0 = 1
-      · refine ⟨transv 0 1 (by decide), hmem 0 1 (by decide), ?_⟩
-        change ((transv 0 1 (by decide)).1 * g.1) 0 0 = 1
-        rw [transv_mul_apply, if_pos rfl, h00_0, h10]; decide
-      · have h10_0 : g.1 1 0 = 0 := zmod2_ne_one h10
-        by_cases h20 : g.1 2 0 = 1
-        · refine ⟨transv 0 2 (by decide), hmem 0 2 (by decide), ?_⟩
-          change ((transv 0 2 (by decide)).1 * g.1) 0 0 = 1
-          rw [transv_mul_apply, if_pos rfl, h00_0, h20]; decide
-        · have h20_0 : g.1 2 0 = 0 := zmod2_ne_one h20
-          have hd : g.1.det = 1 := (gl3EquivDetOne g).2
-          rw [Matrix.det_fin_three, h00_0, h10_0, h20_0] at hd
-          simp at hd
-  rcases step1 with ⟨p1, hp1, hg1_00⟩
-  let g1 := p1 * g
-  obtain ⟨c10, hc10, h10_z, h10_o, _⟩ := hclear 1 0 0 (by decide) g1 hg1_00
-  let g1a := c10 * g1
-  have hg1a_00 : g1a.1 0 0 = 1 := (h10_o 0 (by decide) 0).trans hg1_00
-  obtain ⟨c20, hc20, h20_z, h20_o, _⟩ := hclear 2 0 0 (by decide) g1a hg1a_00
-  let g2 := c20 * g1a
-  have hg2_00 : g2.1 0 0 = 1 := (h20_o 0 (by decide) 0).trans hg1a_00
-  have hg2_10 : g2.1 1 0 = 0 := (h20_o 1 (by decide) 0).trans h10_z
-  have hg2_20 : g2.1 2 0 = 0 := h20_z
-  have step3 : ∃ p3 ∈ S, (p3 * g2).1 0 0 = 1 ∧ (p3 * g2).1 1 0 = 0 ∧ (p3 * g2).1 2 0 = 0 ∧
-      (p3 * g2).1 1 1 = 1 := by
-    by_cases h11 : g2.1 1 1 = 1
-    · exact ⟨1, S.one_mem, by simpa using hg2_00, by simpa using hg2_10, by simpa using hg2_20, by simpa using h11⟩
-    · have h11_0 : g2.1 1 1 = 0 := zmod2_ne_one h11
-      have h21 : g2.1 2 1 = 1 := by
-        by_contra hne
-        have h21_0 : g2.1 2 1 = 0 := zmod2_ne_one hne
-        have hd : g2.1.det = 1 := (gl3EquivDetOne g2).2
-        rw [Matrix.det_fin_three, hg2_00, hg2_10, hg2_20, h11_0, h21_0] at hd
-        simp at hd
-      refine ⟨transv 1 2 (by decide), hmem 1 2 (by decide), ?_, ?_, ?_, ?_⟩
-      · change ((transv 1 2 (by decide)).1 * g2.1) 0 0 = 1
-        rw [transv_mul_apply, if_neg (by decide), hg2_00]
-      · change ((transv 1 2 (by decide)).1 * g2.1) 1 0 = 0
-        rw [transv_mul_apply, if_pos rfl, hg2_10, hg2_20]; decide
-      · change ((transv 1 2 (by decide)).1 * g2.1) 2 0 = 0
-        rw [transv_mul_apply, if_neg (by decide), hg2_20]
-      · change ((transv 1 2 (by decide)).1 * g2.1) 1 1 = 1
-        rw [transv_mul_apply, if_pos rfl, h11_0, h21]; decide
-  rcases step3 with ⟨p3, hp3, hg3_00, hg3_10, hg3_20, hg3_11⟩
-  let g3 := p3 * g2
-  obtain ⟨c01, hc01, h01_z, h01_o, h01_p⟩ := hclear 0 1 1 (by decide) g3 hg3_11
-  let g3a := c01 * g3
-  have hg3a_00 : g3a.1 0 0 = 1 := (h01_p 0 hg3_10).trans hg3_00
-  have hg3a_10 : g3a.1 1 0 = 0 := (h01_o 1 (by decide) 0).trans hg3_10
-  have hg3a_20 : g3a.1 2 0 = 0 := (h01_o 2 (by decide) 0).trans hg3_20
-  have hg3a_11 : g3a.1 1 1 = 1 := (h01_o 1 (by decide) 1).trans hg3_11
-  obtain ⟨c21, hc21, h21_z, h21_o, h21_p⟩ := hclear 2 1 1 (by decide) g3a hg3a_11
-  let g4 := c21 * g3a
-  have hg4_00 : g4.1 0 0 = 1 := (h21_o 0 (by decide) 0).trans hg3a_00
-  have hg4_10 : g4.1 1 0 = 0 := (h21_o 1 (by decide) 0).trans hg3a_10
-  have hg4_20 : g4.1 2 0 = 0 := (h21_p 0 hg3a_10).trans hg3a_20
-  have hg4_01 : g4.1 0 1 = 0 := (h21_o 0 (by decide) 1).trans h01_z
-  have hg4_11 : g4.1 1 1 = 1 := (h21_o 1 (by decide) 1).trans hg3a_11
-  have hg4_21 : g4.1 2 1 = 0 := h21_z
-  have hg4_22 : g4.1 2 2 = 1 := by
-    have hd : g4.1.det = 1 := (gl3EquivDetOne g4).2
-    rw [Matrix.det_fin_three, hg4_00, hg4_10, hg4_20, hg4_01, hg4_11, hg4_21] at hd
-    simpa using hd
-  obtain ⟨c02, hc02, h02_z, h02_o, h02_p⟩ := hclear 0 2 2 (by decide) g4 hg4_22
-  let g4a := c02 * g4
-  have hg4a_00 : g4a.1 0 0 = 1 := (h02_p 0 hg4_20).trans hg4_00
-  have hg4a_01 : g4a.1 0 1 = 0 := (h02_p 1 hg4_21).trans hg4_01
-  have hg4a_10 : g4a.1 1 0 = 0 := (h02_o 1 (by decide) 0).trans hg4_10
-  have hg4a_11 : g4a.1 1 1 = 1 := (h02_o 1 (by decide) 1).trans hg4_11
-  have hg4a_20 : g4a.1 2 0 = 0 := (h02_o 2 (by decide) 0).trans hg4_20
-  have hg4a_21 : g4a.1 2 1 = 0 := (h02_o 2 (by decide) 1).trans hg4_21
-  have hg4a_22 : g4a.1 2 2 = 1 := (h02_o 2 (by decide) 2).trans hg4_22
-  obtain ⟨c12, hc12, h12_z, h12_o, h12_p⟩ := hclear 1 2 2 (by decide) g4a hg4a_22
-  let g5 := c12 * g4a
-  have hg5_one : g5 = 1 := by
-    ext r c
-    fin_cases r <;> fin_cases c
-    · exact (h12_o 0 (by decide) 0).trans hg4a_00
-    · exact (h12_o 0 (by decide) 1).trans hg4a_01
-    · exact (h12_o 0 (by decide) 2).trans h02_z
-    · exact (h12_p 0 hg4a_20).trans hg4a_10
-    · exact (h12_p 1 hg4a_21).trans hg4a_11
-    · exact h12_z
-    · exact (h12_o 2 (by decide) 0).trans hg4a_20
-    · exact (h12_o 2 (by decide) 1).trans hg4a_21
-    · exact (h12_o 2 (by decide) 2).trans hg4a_22
-  let p := c12 * c02 * c21 * c01 * p3 * c20 * c10 * p1
-  have hp : p ∈ S := S.mul_mem (S.mul_mem (S.mul_mem (S.mul_mem (S.mul_mem (S.mul_mem (S.mul_mem hc12 hc02) hc21) hc01) hp3) hc20) hc10) hp1
-  have hpg : p * g = 1 := by
-    have : p * g = g5 := by simp [p, g5, g4a, g4, g3a, g3, g2, g1a, g1, mul_assoc]
-    rw [this, hg5_one]
-  rw [eq_inv_of_mul_eq_one_right hpg]
-  exact S.inv_mem hp
+  have h : ∃ u ∈ S, u.val = g.val := by
+    apply Matrix.diagonal_transvection_induction (fun M => ∃ u ∈ S, u.val = M) g.val
+    · intro D hd
+      have hn : (∏ i, D i) ≠ 0 := by
+        rw [← Matrix.det_diagonal, hd]
+        exact (Matrix.GeneralLinearGroup.det g).isUnit.ne_zero
+      have hD : D = 1 := by
+        funext i
+        apply (by decide : ∀ a : ZMod 2, a ≠ 0 → a = 1) (D i)
+        exact Finset.prod_ne_zero_iff.mp hn i (Finset.mem_univ i)
+      exact ⟨1, S.one_mem, by simp [hD]⟩
+    · rintro ⟨i,j,hij,c⟩
+      rcases (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) c with rfl | rfl
+      · exact ⟨1, S.one_mem, by simp⟩
+      · exact ⟨gen i j hij, Subgroup.subset_closure ⟨i,j,hij,rfl⟩, val_gen i j hij⟩
+    · rintro _ _ ⟨a,ha,rfl⟩ ⟨b,hb,rfl⟩
+      exact ⟨a * b, S.mul_mem ha hb, rfl⟩
+  obtain ⟨u, hu, he⟩ := h
+  exact (Units.ext he : u = g) ▸ hu
+
+lemma closure_transv_eq_top :
+    Subgroup.closure { g : GL3 | ∃ (i j : Fin 3) (hij : i ≠ j), g = transv i j hij } = ⊤ :=
+  closure_binary_transvections 3 transv (fun _ _ _ => rfl)
 
 lemma closure_X_T0_eq_top : Subgroup.closure ({X, T0} : Set GL3) = ⊤ := by
   let H := Subgroup.closure ({X, T0} : Set GL3)
@@ -1563,369 +1320,58 @@ def invTransp : MulAut GL3 where
   map_mul' g h := by
     rw [transpUnit_mul, mul_inv_rev]
 
-def det3B (a b c : B3) : Bool :=
-  xor (xor (a.1 && (xor (b.2.1 && c.2.2) (b.2.2 && c.2.1)))
-           (a.2.1 && (xor (b.2.2 && c.1) (b.1 && c.2.2))))
-      (a.2.2 && (xor (b.1 && c.2.1) (b.2.1 && c.1)))
+private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
-lemma det3_eq_zero_iff (a b c : B3) : det3 a b c = 0 → det3B a b c = false := by
-  have hba : ∀ x y : Bool, (if x then (1 : ZMod 2) else 0) + (if y then 1 else 0) =
-      if xor x y then 1 else 0 := by decide
-  have hbm : ∀ x y : Bool, (if x then (1 : ZMod 2) else 0) * (if y then 1 else 0) =
-      if x && y then 1 else 0 := by decide
-  have h0 : ∀ t : B3, b3ToVec t 0 = if t.1 then 1 else 0 := fun _ => rfl
-  have h1 : ∀ t : B3, b3ToVec t 1 = if t.2.1 then 1 else 0 := fun _ => rfl
-  have h2 : ∀ t : B3, b3ToVec t 2 = if t.2.2 then 1 else 0 := fun _ => rfl
-  have hval : det3 a b c = if det3B a b c then 1 else 0 := by
-    simp only [det3, det3B, h0, h1, h2, hba, hbm]
-    exact if_congr Iff.rfl rfl rfl
-  rw [hval]
-  cases det3B a b c <;> decide
+private def sevenSylow (x : GL3) (hx : orderOf x = 7) : Sylow 7 GL3 := by
+  have hcard : Nat.card (Subgroup.zpowers x) = 7 := (Nat.card_zpowers x).trans hx
+  have hp : IsPGroup 7 (Subgroup.zpowers x) := IsPGroup.of_card (hcard.trans (pow_one 7).symm)
+  apply hp.toSylow
+  have hi := (Subgroup.zpowers x).index_mul_card
+  rw [hcard, card_GL3] at hi
+  omega
 
-lemma det_cols_eq_det3 (M : Matrix (Fin 3) (Fin 3) (ZMod 2))
-    (x0 x1 x2 : Fin 3 → ZMod 2)
-    (h0 : (Matrix.transpose M) 0 = x0) (h1 : (Matrix.transpose M) 1 = x1) (h2 : (Matrix.transpose M) 2 = x2) :
-    M.det = det3 (vecToB3 x0) (vecToB3 x1) (vecToB3 x2) := by
-  rw [← Matrix.det_transpose M, det_eq_det3, h0, h1, h2]
-
-lemma b3_det_zero_lin : ∀ b0 b1 b2 : B3, det3B b0 b1 b2 = false →
-    ∃ a b c : Bool, ¬(a = false ∧ b = false ∧ c = false) ∧
-      (xor (xor (a && b0.1) (b && b1.1)) (c && b2.1)) = false ∧
-      (xor (xor (a && b0.2.1) (b && b1.2.1)) (c && b2.2.1)) = false ∧
-      (xor (xor (a && b0.2.2) (b && b1.2.2)) (c && b2.2.2)) = false := by
-  decide
-
-lemma companion_pow7 : ∀ a0 a1 a2 : Fin 2,
-    (!![0, 0, if a0 = 1 then (1 : ZMod 2) else 0;
-        1, 0, if a1 = 1 then (1 : ZMod 2) else 0;
-        0, 1, if a2 = 1 then (1 : ZMod 2) else 0] : Matrix (Fin 3) (Fin 3) (ZMod 2)) ^ 7 = 1 →
-    (!![0, 0, if a0 = 1 then (1 : ZMod 2) else 0;
-        1, 0, if a1 = 1 then (1 : ZMod 2) else 0;
-        0, 1, if a2 = 1 then (1 : ZMod 2) else 0] : Matrix (Fin 3) (Fin 3) (ZMod 2)) ≠ 1 →
-    (a0 = 1 ∧ a1 = 1 ∧ a2 = 0) ∨ (a0 = 1 ∧ a1 = 0 ∧ a2 = 1) := by
-  decide
-
-lemma ord7_no_nonzero_fixed (Y : GL3) (hY : orderOf Y = 7) :
-    ∀ w : Fin 3 → ZMod 2, w ≠ 0 → Matrix.mulVec Y.1 w ≠ w := by
-  intro w hw0 hw
-  let T := { u : Fin 3 → ZMod 2 // u ≠ 0 ∧ u ≠ w }
-  have hYinv_w : Matrix.mulVec (Y⁻¹).1 w = w := by
-    calc Matrix.mulVec (Y⁻¹).1 w = Matrix.mulVec (Y⁻¹).1 (Matrix.mulVec Y.1 w) := by rw [hw]
-      _ = Matrix.mulVec ((Y⁻¹ * Y).1) w := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-      _ = w := by rw [inv_mul_cancel]; simp
-  let σ : Equiv.Perm T :=
-    { toFun := fun u => ⟨Matrix.mulVec Y.1 u.1, by
-        refine ⟨fun h0 => u.2.1 ?_, fun h1 => u.2.2 ?_⟩
-        · calc u.1 = Matrix.mulVec ((Y⁻¹ * Y).1) u.1 := by rw [inv_mul_cancel]; simp
-            _ = Matrix.mulVec (Y⁻¹).1 (Matrix.mulVec Y.1 u.1) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-            _ = 0 := by rw [h0, Matrix.mulVec_zero]
-        · calc u.1 = Matrix.mulVec ((Y⁻¹ * Y).1) u.1 := by rw [inv_mul_cancel]; simp
-            _ = Matrix.mulVec (Y⁻¹).1 (Matrix.mulVec Y.1 u.1) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-            _ = w := by rw [h1, hYinv_w]⟩
-      invFun := fun u => ⟨Matrix.mulVec (Y⁻¹).1 u.1, by
-        refine ⟨fun h0 => u.2.1 ?_, fun h1 => u.2.2 ?_⟩
-        · calc u.1 = Matrix.mulVec ((Y * Y⁻¹).1) u.1 := by rw [mul_inv_cancel]; simp
-            _ = Matrix.mulVec Y.1 (Matrix.mulVec (Y⁻¹).1 u.1) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-            _ = 0 := by rw [h0, Matrix.mulVec_zero]
-        · calc u.1 = Matrix.mulVec ((Y * Y⁻¹).1) u.1 := by rw [mul_inv_cancel]; simp
-            _ = Matrix.mulVec Y.1 (Matrix.mulVec (Y⁻¹).1 u.1) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-            _ = w := by rw [h1, hw]⟩
-      left_inv := fun u => Subtype.ext (by
-        calc Matrix.mulVec (Y⁻¹).1 (Matrix.mulVec Y.1 u.1) = Matrix.mulVec ((Y⁻¹ * Y).1) u.1 := by
-              rw [Units.val_mul, Matrix.mulVec_mulVec]
-          _ = u.1 := by rw [inv_mul_cancel]; simp)
-      right_inv := fun u => Subtype.ext (by
-        calc Matrix.mulVec Y.1 (Matrix.mulVec (Y⁻¹).1 u.1) = Matrix.mulVec ((Y * Y⁻¹).1) u.1 := by
-              rw [Units.val_mul, Matrix.mulVec_mulVec]
-          _ = u.1 := by rw [mul_inv_cancel]; simp) }
-  have hcardT : Fintype.card T = 6 := by
-    have e : T ≃ { u : B3 // b3ToVec u ≠ 0 ∧ b3ToVec u ≠ w } :=
-      Equiv.subtypeEquiv vecEquivB3 (fun u => by
-        have hl : b3ToVec (vecToB3 u) = u := vecEquivB3.left_inv u
-        simp only [vecEquivB3, Equiv.coe_fn_mk]
-        rw [hl])
-    rw [Fintype.card_congr e]
-    have hsub : Finset.univ.filter (fun u : B3 => b3ToVec u ≠ 0 ∧ b3ToVec u ≠ w) =
-        Finset.univ \ {vecToB3 0, vecToB3 w} := by
-      ext u
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff,
-        Finset.mem_insert, Finset.mem_singleton, not_or]
-      constructor
-      · rintro ⟨h1, h2⟩
-        exact ⟨fun h => h1 (by rw [h]; exact vecEquivB3.left_inv 0),
-          fun h => h2 (by rw [h]; exact vecEquivB3.left_inv w)⟩
-      · rintro ⟨h1, h2⟩
-        exact ⟨fun h => h1 (by rw [← h]; exact (vecEquivB3.right_inv u).symm),
-          fun h => h2 (by rw [← h]; exact (vecEquivB3.right_inv u).symm)⟩
-    rw [Fintype.card_subtype, hsub, Finset.card_sdiff, Finset.inter_univ]
-    have hcard8 : (Finset.univ : Finset B3).card = 8 := by decide
-    have hne0w : vecToB3 0 ≠ vecToB3 w := fun h => hw0 (vecEquivB3.injective h).symm
-    rw [hcard8, Finset.card_pair hne0w]
-  have hpowσ : σ ^ 720 = 1 := by
-    have hc : Fintype.card (Equiv.Perm T) = 720 := by
-      rw [Fintype.card_perm, hcardT]; decide
-    rw [← hc]
-    exact pow_card_eq_one
-  have hσ_pow : ∀ (k : ℕ) (u : T), ((σ ^ k) u).1 = Matrix.mulVec (Y ^ k).1 u.1 := by
-    intro k
-    induction k with
-    | zero => intro u; simp
-    | succ k ih =>
-      intro u
-      rw [pow_succ', Equiv.Perm.mul_apply]
-      change Matrix.mulVec Y.1 ((σ ^ k) u).1 = _
-      rw [ih u, pow_succ', Units.val_mul, Matrix.mulVec_mulVec]
-  have hYw : ∀ k : ℕ, Matrix.mulVec (Y ^ k).1 w = w := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      rw [pow_succ', Units.val_mul, ← Matrix.mulVec_mulVec, ih, hw]
-  have hY720_vec : ∀ u : Fin 3 → ZMod 2, Matrix.mulVec (Y ^ 720).1 u = u := by
-    intro u
-    by_cases hu0 : u = 0
-    · subst hu0; simp
-    · by_cases huw : u = w
-      · subst huw; exact hYw 720
-      · have hs := hσ_pow 720 ⟨u, hu0, huw⟩
-        rw [hpowσ] at hs
-        simpa using hs.symm
-  have hY720 : Y ^ 720 = 1 := by
-    ext i j
-    have h := congrFun (hY720_vec (Pi.single j 1)) i
-    rw [Matrix.mulVec_single] at h
-    by_cases hij : i = j
-    · subst hij; simpa [Matrix.one_apply] using h
-    · simpa [Matrix.one_apply, hij, Ne.symm hij] using h
-  have hdvd : 7 ∣ 720 := hY ▸ orderOf_dvd_of_pow_eq_one hY720
-  norm_num at hdvd
-
-lemma ord7_conj_X_or_Xinv (Y : GL3) (hY : orderOf Y = 7) :
-    (∃ c : GL3, Y = c * X * c⁻¹) ∨ (∃ c : GL3, Y = c * X_inv * c⁻¹) := by
-  let v0 : Fin 3 → ZMod 2 := ![1, 0, 0]
-  have hY7 : Y ^ 7 = 1 := by (conv_lhs => rhs; rw [← hY]); exact pow_orderOf_eq_one Y
-  have hfix : ∀ w : Fin 3 → ZMod 2, w ≠ 0 → Matrix.mulVec Y.1 w ≠ w :=
-    ord7_no_nonzero_fixed Y hY
-  let c0 : Fin 3 → ZMod 2 := v0
-  let c1 : Fin 3 → ZMod 2 := Matrix.mulVec Y.1 v0
-  let c2 : Fin 3 → ZMod 2 := Matrix.mulVec (Y ^ 2).1 v0
-  let B_mat : Matrix (Fin 3) (Fin 3) (ZMod 2) :=
-    Matrix.of (fun i j => if j = 0 then c0 i else if j = 1 then c1 i else c2 i)
-  have hB_det : B_mat.det = 1 := by
-    by_contra hne
-    have hd0 : B_mat.det = 0 := zmod2_ne_one hne
-    have hB_det3 : det3 (vecToB3 c0) (vecToB3 c1) (vecToB3 c2) = 0 := by
-      have hr0 : (Matrix.transpose B_mat) 0 = c0 := by ext j; rfl
-      have hr1 : (Matrix.transpose B_mat) 1 = c1 := by ext j; rfl
-      have hr2 : (Matrix.transpose B_mat) 2 = c2 := by ext j; rfl
-      rw [← det_cols_eq_det3 B_mat c0 c1 c2 hr0 hr1 hr2]
-      exact hd0
-    obtain ⟨a, b, c, hnz, hx0, hx1, hx2⟩ :=
-      b3_det_zero_lin _ _ _ (det3_eq_zero_iff _ _ _ hB_det3)
-    have hxorb : ∀ (a1 b1 c1 x y z : Bool),
-        xor (xor (a1 && x) (b1 && y)) (c1 && z) = false →
-        (if a1 then (if x then (1 : ZMod 2) else 0) else 0) +
-        (if b1 then (if y then (1 : ZMod 2) else 0) else 0) +
-        (if c1 then (if z then (1 : ZMod 2) else 0) else 0) = 0 := by decide
-    have hc_eq : ∀ (v : Fin 3 → ZMod 2),
-        (if (vecToB3 v).1 then (1 : ZMod 2) else 0) = v 0 ∧
-        (if (vecToB3 v).2.1 then (1 : ZMod 2) else 0) = v 1 ∧
-        (if (vecToB3 v).2.2 then (1 : ZMod 2) else 0) = v 2 := fun v =>
-      ⟨congrFun (vecEquivB3.left_inv v) 0,
-       congrFun (vecEquivB3.left_inv v) 1,
-       congrFun (vecEquivB3.left_inv v) 2⟩
-    have hite_app : ∀ (f : Bool) (u : Fin 3 → ZMod 2) (k : Fin 3),
-        (if f then u else 0) k = if f then u k else 0 := fun f u k => by cases f <;> rfl
-    have hcomb : (if a then c0 else 0) + (if b then c1 else 0) + (if c then c2 else 0) = 0 := by
-      ext i
-      rcases hc_eq c0 with ⟨h00, h01, h02⟩
-      rcases hc_eq c1 with ⟨h10, h11, h12⟩
-      rcases hc_eq c2 with ⟨h20, h21, h22⟩
-      simp only [Pi.add_apply, Pi.zero_apply, hite_app]
-      fin_cases i
-      · simpa [h00, h10, h20] using hxorb a b c _ _ _ hx0
-      · simpa [h01, h11, h21] using hxorb a b c _ _ _ hx1
-      · simpa [h02, h12, h22] using hxorb a b c _ _ _ hx2
-    have hv0_ne : v0 ≠ 0 := by decide
-    have hc1_ne : c1 ≠ 0 := fun h0 => hv0_ne (by
-      calc v0 = Matrix.mulVec ((Y⁻¹ * Y).1) v0 := by rw [inv_mul_cancel]; simp
-        _ = Matrix.mulVec (Y⁻¹).1 c1 := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-        _ = 0 := by rw [h0, Matrix.mulVec_zero])
-    cases a <;> cases b <;> cases c
-    · exact hnz ⟨rfl, rfl, rfl⟩
-    · have hc2 : c2 = 0 := by simpa using hcomb
-      have hv00 : v0 = 0 := by
-        calc v0 = Matrix.mulVec (((Y ^ 2)⁻¹ * Y ^ 2).1) v0 := by rw [inv_mul_cancel]; simp
-          _ = Matrix.mulVec ((Y ^ 2)⁻¹).1 c2 := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-          _ = 0 := by rw [hc2, Matrix.mulVec_zero]
-      exact hv0_ne hv00
-    · have hc1 : c1 = 0 := by simpa using hcomb
-      exact hc1_ne hc1
-    · have hfix1 : Matrix.mulVec Y.1 c1 = c1 := by
-        have hsum : c1 + c2 = 0 := by simpa using hcomb
-        have hzadd : ∀ x y : ZMod 2, x + y = 0 → x = y := by decide
-        have hc2_eq : c2 = c1 := by
-          ext i; exact (hzadd (c1 i) (c2 i) (congrFun hsum i)).symm
-        change Matrix.mulVec (Y ^ 2).1 v0 = Matrix.mulVec Y.1 v0 at hc2_eq
-        simpa [c1, sq, Units.val_mul, Matrix.mulVec_mulVec] using hc2_eq
-      exact hfix c1 hc1_ne hfix1
-    · have hv : v0 = 0 := by simpa using hcomb
-      exact hv0_ne hv
-    · have hsum : v0 + c2 = 0 := by simpa using hcomb
-      have hzadd : ∀ x y : ZMod 2, x + y = 0 → x = y := by decide
-      have hc2_eq : c2 = v0 := by
-        ext i; exact (hzadd (v0 i) (c2 i) (congrFun hsum i)).symm
-      have hY8 : Matrix.mulVec (Y ^ 8).1 v0 = v0 := by
-        have hp : ∀ k : ℕ, Matrix.mulVec ((Y ^ 2) ^ k).1 v0 = v0 := by
-          intro k
-          induction k with
-          | zero => simp
-          | succ k ih =>
-            rw [pow_succ', Units.val_mul, ← Matrix.mulVec_mulVec, ih]
-            exact hc2_eq
-        simpa [show (Y ^ 2) ^ 4 = Y ^ 8 by group] using hp 4
-      have hY1 : Matrix.mulVec Y.1 v0 = v0 := by
-        calc Matrix.mulVec Y.1 v0 = Matrix.mulVec (Y ^ 7 * Y).1 v0 := by rw [hY7, one_mul]
-          _ = Matrix.mulVec (Y ^ 8).1 v0 := by rw [show Y ^ 7 * Y = Y ^ 8 by group]
-          _ = v0 := hY8
-      exact hfix v0 hv0_ne hY1
-    · have hsum : v0 + c1 = 0 := by simpa using hcomb
-      have hzadd : ∀ x y : ZMod 2, x + y = 0 → x = y := by decide
-      have hc1_eq : c1 = v0 := by
-        ext i; exact (hzadd (v0 i) (c1 i) (congrFun hsum i)).symm
-      exact hfix v0 hv0_ne hc1_eq
-    · have hsum : v0 + c1 + c2 = 0 := by simpa using hcomb
-      have hc3_eq : Matrix.mulVec (Y ^ 3).1 v0 = v0 := by
-        have hYsum := congrArg (Matrix.mulVec Y.1) hsum
-        rw [Matrix.mulVec_add, Matrix.mulVec_add, Matrix.mulVec_zero] at hYsum
-        have h1 : Matrix.mulVec Y.1 v0 = c1 := rfl
-        have h2 : Matrix.mulVec Y.1 c1 = c2 := by simp [c1, c2, sq, Units.val_mul, Matrix.mulVec_mulVec]
-        have h3 : Matrix.mulVec Y.1 c2 = Matrix.mulVec (Y ^ 3).1 v0 := by
-          simp [c2, pow_succ', Units.val_mul, Matrix.mulVec_mulVec]
-        rw [h1, h2, h3] at hYsum
-        have hcomb2 : (v0 + c1 + c2) + (c1 + c2 + Matrix.mulVec (Y ^ 3).1 v0) = 0 := by
-          rw [hsum, hYsum, zero_add]
-        have hcancel : ∀ x0 x1 x2 x3 : ZMod 2, (x0 + x1 + x2) + (x1 + x2 + x3) = 0 → x3 = x0 := by decide
-        ext i
-        exact hcancel _ _ _ _ (congrFun hcomb2 i)
-      have hY6 : Matrix.mulVec (Y ^ 6).1 v0 = v0 := by
-        calc Matrix.mulVec (Y ^ 6).1 v0 = Matrix.mulVec (Y ^ 3 * Y ^ 3).1 v0 := by rw [show Y ^ 3 * Y ^ 3 = Y ^ 6 by group]
-          _ = Matrix.mulVec (Y ^ 3).1 (Matrix.mulVec (Y ^ 3).1 v0) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-          _ = v0 := by rw [hc3_eq, hc3_eq]
-      have hY1 : Matrix.mulVec Y.1 v0 = v0 := by
-        calc Matrix.mulVec Y.1 v0 = Matrix.mulVec (Y ^ 1).1 (Matrix.mulVec (Y ^ 6).1 v0) := by rw [hY6, pow_one]
-          _ = Matrix.mulVec (Y * Y ^ 6).1 v0 := by rw [pow_one, Units.val_mul, Matrix.mulVec_mulVec]
-          _ = Matrix.mulVec (Y ^ 7).1 v0 := by rw [show Y * Y ^ 6 = Y ^ 7 by group]
-          _ = v0 := by rw [hY7]; simp
-      exact hfix v0 hv0_ne hY1
-  obtain ⟨B, hB_val⟩ : ∃ B : GL3, B.1 = B_mat :=
-    ⟨Matrix.nonsingInvUnit B_mat (by rw [hB_det]; exact isUnit_one), rfl⟩
-  let C : GL3 := B⁻¹ * Y * B
-  have hcol0 : Matrix.mulVec C.1 (Pi.single 0 1) = Pi.single 1 1 := by
-    have hB0 : Matrix.mulVec B.1 (Pi.single 0 1) = c0 := by
-      rw [hB_val]; ext i; rw [Matrix.mulVec, dotProduct, Fin.sum_univ_three]; simp [B_mat]
-    have hB1 : Matrix.mulVec B.1 (Pi.single 1 1) = c1 := by
-      rw [hB_val]; ext i; rw [Matrix.mulVec, dotProduct, Fin.sum_univ_three]; simp [B_mat]
-    calc Matrix.mulVec C.1 (Pi.single 0 1) = Matrix.mulVec (B⁻¹).1 (Matrix.mulVec Y.1 (Matrix.mulVec B.1 (Pi.single 0 1))) := by
-          simp only [C, mul_assoc, Units.val_mul, ← Matrix.mulVec_mulVec]
-      _ = Matrix.mulVec (B⁻¹).1 c1 := by rw [hB0]
-      _ = Matrix.mulVec (B⁻¹).1 (Matrix.mulVec B.1 (Pi.single 1 1)) := by rw [hB1]
-      _ = Matrix.mulVec ((B⁻¹ * B).1) (Pi.single 1 1) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-      _ = Pi.single 1 1 := by rw [inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-  have hcol1 : Matrix.mulVec C.1 (Pi.single 1 1) = Pi.single 2 1 := by
-    have hB1 : Matrix.mulVec B.1 (Pi.single 1 1) = c1 := by
-      rw [hB_val]; ext i; rw [Matrix.mulVec, dotProduct, Fin.sum_univ_three]; simp [B_mat]
-    have hB2 : Matrix.mulVec B.1 (Pi.single 2 1) = c2 := by
-      rw [hB_val]; ext i; rw [Matrix.mulVec, dotProduct, Fin.sum_univ_three]; simp [B_mat]
-    calc Matrix.mulVec C.1 (Pi.single 1 1) = Matrix.mulVec (B⁻¹).1 (Matrix.mulVec Y.1 (Matrix.mulVec B.1 (Pi.single 1 1))) := by
-          simp only [C, mul_assoc, Units.val_mul, ← Matrix.mulVec_mulVec]
-      _ = Matrix.mulVec (B⁻¹).1 c2 := by
-          rw [hB1]
-          change Matrix.mulVec (B⁻¹).1 (Matrix.mulVec Y.1 (Matrix.mulVec Y.1 v0)) = _
-          simp only [c2, sq, Units.val_mul, Matrix.mulVec_mulVec]
-      _ = Matrix.mulVec (B⁻¹).1 (Matrix.mulVec B.1 (Pi.single 2 1)) := by rw [hB2]
-      _ = Matrix.mulVec ((B⁻¹ * B).1) (Pi.single 2 1) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-      _ = Pi.single 2 1 := by rw [inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-  have hC_shape : C.1 = !![0, 0, C.1 0 2; 1, 0, C.1 1 2; 0, 1, C.1 2 2] := by
-    ext i j
-    fin_cases j
-    · have := congrFun hcol0 i
-      rw [Matrix.mulVec_single] at this
-      fin_cases i <;> simpa using this
-    · have := congrFun hcol1 i
-      rw [Matrix.mulVec_single] at this
-      fin_cases i <;> simpa using this
-    · fin_cases i <;> rfl
-  have hconj_pow : ∀ k : ℕ, (B⁻¹ * Y * B) ^ k = B⁻¹ * Y ^ k * B := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      calc (B⁻¹ * Y * B) ^ (k + 1) = (B⁻¹ * Y * B) ^ k * (B⁻¹ * Y * B) := pow_succ _ k
-        _ = (B⁻¹ * Y ^ k * B) * (B⁻¹ * Y * B) := by rw [ih]
-        _ = B⁻¹ * (Y ^ k * Y) * B := by simp only [mul_assoc, mul_inv_cancel_left]
-        _ = B⁻¹ * Y ^ (k + 1) * B := by rw [pow_succ]
-  have hC7 : C.1 ^ 7 = 1 := by
-    have h : C ^ 7 = 1 := by
-      calc C ^ 7 = B⁻¹ * Y ^ 7 * B := hconj_pow 7
-        _ = 1 := by rw [hY7, mul_one, inv_mul_cancel]
-    exact congrArg Units.val h
-  have hC1 : C.1 ≠ 1 := by
-    intro h1
-    have hC_one : C = 1 := Units.ext h1
-    have hY_one : Y = 1 := by
-      calc Y = B * C * B⁻¹ := by simp [C, mul_assoc]
-        _ = 1 := by rw [hC_one, mul_one, mul_inv_cancel]
-    rw [hY_one, orderOf_one] at hY
-    norm_num at hY
-  let f0 : Fin 2 := ⟨(C.1 0 2).val, (C.1 0 2).val_lt⟩
-  let f1 : Fin 2 := ⟨(C.1 1 2).val, (C.1 1 2).val_lt⟩
-  let f2 : Fin 2 := ⟨(C.1 2 2).val, (C.1 2 2).val_lt⟩
-  have hite_z2 : ∀ z : ZMod 2, (if (⟨z.val, z.val_lt⟩ : Fin 2) = 1 then (1 : ZMod 2) else 0) = z := by
-    decide
-  have hf0 := hite_z2 (C.1 0 2)
-  have hf1 := hite_z2 (C.1 1 2)
-  have hf2 := hite_z2 (C.1 2 2)
-  have hC_ite : C.1 = !![0, 0, if f0 = 1 then (1 : ZMod 2) else 0;
-      1, 0, if f1 = 1 then (1 : ZMod 2) else 0;
-      0, 1, if f2 = 1 then (1 : ZMod 2) else 0] := by
-    rw [hC_shape, hf0, hf1, hf2]
-  rw [hC_ite] at hC7 hC1
-  rcases companion_pow7 f0 f1 f2 hC7 hC1 with ⟨ha0, ha1, ha2⟩ | ⟨ha0, ha1, ha2⟩
-  · left
-    refine ⟨B, ?_⟩
-    have hCX : C = X := Units.ext (by rw [hC_ite, ha0, ha1, ha2]; decide)
-    calc Y = B * C * B⁻¹ := by simp [C, mul_assoc]
-      _ = B * X * B⁻¹ := by rw [hCX]
-  · right
-    refine ⟨B, ?_⟩
-    have hCX : C = X_inv := Units.ext (by rw [hC_ite, ha0, ha1, ha2]; decide)
-    calc Y = B * C * B⁻¹ := by simp [C, mul_assoc]
-      _ = B * X_inv * B⁻¹ := by rw [hCX]
+private lemma powers_X_class (k : Fin 7) (hk : k.val ≠ 0) :
+    (∃ c : GL3, X ^ k.val = c * X * c⁻¹) ∨
+      (∃ c : GL3, X ^ k.val = c * invTransp X * c⁻¹) := by
+  let F : GL3 :=
+    ⟨!![1,0,0; 0,0,1; 0,1,1], !![1,0,0; 0,1,1; 0,1,0], by decide, by decide⟩
+  let A : GL3 :=
+    ⟨!![1,0,0; 0,1,1; 0,0,1], !![1,0,0; 0,1,1; 0,0,1], by decide, by decide⟩
+  let B : GL3 :=
+    ⟨!![1,0,0; 0,1,0; 0,1,1], !![1,0,0; 0,1,0; 0,1,1], by decide, by decide⟩
+  let C : GL3 :=
+    ⟨!![1,0,0; 0,0,1; 0,1,0], !![1,0,0; 0,0,1; 0,1,0], by decide, by decide⟩
+  fin_cases k
+  · exact (hk rfl).elim
+  · exact Or.inl ⟨1, by simp⟩
+  · exact Or.inl ⟨F, Units.ext (by decide)⟩
+  · exact Or.inr ⟨A, Units.ext (by decide)⟩
+  · exact Or.inl ⟨F⁻¹, Units.ext (by decide)⟩
+  · exact Or.inr ⟨B, Units.ext (by decide)⟩
+  · exact Or.inr ⟨C, Units.ext (by decide)⟩
 
 lemma ord7_conj_X_or_invTranspX (Y : GL3) (hY : orderOf Y = 7) :
     (∃ c : GL3, Y = c * X * c⁻¹) ∨ (∃ c : GL3, Y = c * invTransp X * c⁻¹) := by
-  have hinvT : orderOf (invTransp X) = 7 := by
-    rw [invTransp.orderOf_eq, orderOf_X]
-  rcases ord7_conj_X_or_Xinv (invTransp X) hinvT with ⟨c0, hc0⟩ | ⟨c0, hc0⟩
-  · exfalso
-    have htr : Matrix.trace (invTransp X).1 = Matrix.trace X.1 := by
-      rw [hc0, Units.val_mul, Units.val_mul, Matrix.trace_mul_comm]
-      have : (c0⁻¹).1 * (c0.1 * X.1) = X.1 := by
-        rw [← Matrix.mul_assoc, ← Units.val_mul, inv_mul_cancel, Units.val_one, Matrix.one_mul]
-      rw [this]
-    have hne : Matrix.trace (invTransp X).1 ≠ Matrix.trace X.1 := by
-      change Matrix.trace (Matrix.transpose (X_mat ^ 6)) ≠ Matrix.trace X_mat
-      decide
-    exact hne htr
-  · rcases ord7_conj_X_or_Xinv Y hY with h1 | ⟨c, hc⟩
-    · left; exact h1
-    · right
-      refine ⟨c * c0⁻¹, ?_⟩
-      have hXinv : X_inv = c0⁻¹ * invTransp X * c0 := by
-        rw [hc0]; group
-      rw [hc, hXinv]
-      group
+  classical
+  obtain ⟨g, hg⟩ := MulAction.exists_smul_eq GL3 (sevenSylow X orderOf_X) (sevenSylow Y hY)
+  have hm : Y ∈ g • sevenSylow X orderOf_X := hg.symm ▸ Subgroup.mem_zpowers Y
+  change ∃ u, u ∈ Subgroup.zpowers X ∧ MulAut.conj g u = Y at hm
+  obtain ⟨u, hu, he⟩ := hm
+  obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp ((isOfFinOrder_of_finite X).mem_zpowers_iff_mem_range_orderOf.mp hu)
+  have hk7 : k < 7 := by simpa [orderOf_X] using Finset.mem_range.mp hk
+  have hne : k ≠ 0 := by
+    rintro rfl
+    simp at he
+    simp [← he] at hY
+  rcases powers_X_class ⟨k, hk7⟩ hne with ⟨c, hc⟩ | ⟨c, hc⟩
+  · left
+    refine ⟨g * c, ?_⟩
+    rw [← he, MulAut.conj_apply, hc]
+    group
+  · right
+    refine ⟨g * c, ?_⟩
+    rw [← he, MulAut.conj_apply, hc]
+    group
 
 lemma involution_eq_one_add_vecMulVec (T : GL3) (hT : orderOf T = 2) :
     ∃ u v : Fin 3 → ZMod 2, u ≠ 0 ∧ v ≠ 0 ∧
@@ -2423,180 +1869,9 @@ lemma transv4Mat_sq (i j : Fin 4) (hij : i ≠ j) : transv4Mat i j * transv4Mat 
 def transv4 (i j : Fin 4) (hij : i ≠ j) : GL4 :=
   ⟨transv4Mat i j, transv4Mat i j, transv4Mat_sq i j hij, transv4Mat_sq i j hij⟩
 
-lemma transv4_mul_apply (i j : Fin 4) (hij : i ≠ j) (M : Matrix (Fin 4) (Fin 4) (ZMod 2)) (r c : Fin 4) :
-    ((transv4 i j hij).1 * M) r c = if r = i then M i c + M j c else M r c := by
-  change ((1 + Matrix.single i j (1 : ZMod 2)) * M) r c = _
-  rw [Matrix.add_mul, Matrix.one_mul, Matrix.add_apply, Matrix.mul_apply]
-  by_cases hri : r = i
-  · subst hri
-    rw [Fin.sum_univ_four, if_pos rfl]
-    fin_cases r <;> fin_cases j <;> first | exact absurd rfl hij | simp
-  · have hrow : (∑ x : Fin 4, Matrix.single i j (1 : ZMod 2) r x * M x c) = 0 := by
-      refine Finset.sum_eq_zero (fun x _ => ?_)
-      simp [Ne.symm hri]
-    rw [hrow, if_neg hri, add_zero]
-
-lemma gl4_pivot_exists (M : GL4) (c : Fin 4)
-    (hcol : ∀ i j : Fin 4, j < c → M.1 i j = if i = j then 1 else 0) :
-    ∃ r : Fin 4, c ≤ r ∧ M.1 r c = 1 := by
-  by_contra h
-  push Not at h
-  have hr0 : ∀ r : Fin 4, c ≤ r → M.1 r c = 0 := fun r hr => zmod2_ne_one (h r hr)
-  let v : Fin 4 → ZMod 2 := fun j => if j < c then M.1 j c else if j = c then 1 else 0
-  have hv_zero : M.1.mulVec v = 0 := by
-    ext r
-    rw [Matrix.mulVec, dotProduct, Pi.zero_apply]
-    have hsum : (∑ j : Fin 4, M.1 r j * v j) =
-        (∑ j : Fin 4, if j < c then M.1 r j * M.1 j c else 0) + M.1 r c := by
-      have hterm : ∀ j : Fin 4, M.1 r j * v j =
-          (if j < c then M.1 r j * M.1 j c else 0) + (if j = c then M.1 r c else 0) := by
-        intro j
-        dsimp [v]
-        by_cases hj1 : j < c
-        · by_cases hj2 : j = c
-          · subst hj2; exact absurd hj1 (lt_irrefl _)
-          · simp [hj1, hj2]
-        · by_cases hj2 : j = c
-          · subst hj2; simp
-          · simp [hj1, hj2]
-      simp_rw [hterm, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, if_true]
-    rw [hsum]
-    have hpre : (∑ j : Fin 4, if j < c then M.1 r j * M.1 j c else 0) =
-        if r < c then M.1 r c else 0 := by
-      have hsub : ∀ j : Fin 4, (if j < c then M.1 r j * M.1 j c else 0) =
-          if r = j ∧ j < c then M.1 r c else 0 := by
-        intro j
-        by_cases hj : j < c
-        · rw [if_pos hj, hcol r j hj]
-          by_cases hrj : r = j
-          · subst hrj; simp [hj]
-          · simp [hrj]
-        · rw [if_neg hj, if_neg (fun h => hj h.2)]
-      simp_rw [hsub]
-      by_cases hrc : r < c
-      · rw [if_pos hrc, Finset.sum_eq_single r]
-        · simp [hrc]
-        · intro j _ hjr; simp [Ne.symm hjr]
-        · intro hr; exact absurd (Finset.mem_univ r) hr
-      · rw [if_neg hrc, Finset.sum_eq_zero]
-        intro j _
-        split_ifs with h1
-        · exact absurd (h1.1 ▸ h1.2) hrc
-        · rfl
-    rw [hpre]
-    by_cases hrc : r < c
-    · rw [if_pos hrc]; exact zmod2_add_self _
-    · rw [if_neg hrc, zero_add]; exact hr0 r (Nat.le_of_not_lt hrc)
-  have hv0 : v = 0 := by
-    calc v = ((M⁻¹ * M).1).mulVec v := by rw [inv_mul_cancel]; simp
-      _ = (M⁻¹).1.mulVec (M.1.mulVec v) := by rw [Units.val_mul, Matrix.mulVec_mulVec]
-      _ = 0 := by rw [hv_zero, Matrix.mulVec_zero]
-  have hvc : v c = 1 := by simp [v]
-  rw [hv0, Pi.zero_apply] at hvc
-  revert hvc
-  decide
-
 lemma closure_transv4_eq_top :
-    Subgroup.closure { g : GL4 | ∃ (i j : Fin 4) (hij : i ≠ j), g = transv4 i j hij } = ⊤ := by
-  let S := Subgroup.closure { g : GL4 | ∃ (i j : Fin 4) (hij : i ≠ j), g = transv4 i j hij }
-  have hmem : ∀ i j (hij : i ≠ j), transv4 i j hij ∈ S :=
-    fun i j hij => Subgroup.subset_closure ⟨i, j, hij, rfl⟩
-  have hclear : ∀ (r i c : Fin 4) (hri : r ≠ i) (M : GL4), M.1 i c = 1 →
-      ∃ t ∈ S, (t * M).1 r c = 0 ∧
-        (∀ r' ≠ r, ∀ c', (t * M).1 r' c' = M.1 r' c') ∧
-        (∀ c', M.1 i c' = 0 → (t * M).1 r c' = M.1 r c') := by
-    intro r i c hri M hi
-    by_cases hrc : M.1 r c = 1
-    · refine ⟨transv4 r i hri, hmem r i hri, ?_, ?_, ?_⟩
-      · change ((transv4 r i hri).1 * M.1) r c = 0
-        rw [transv4_mul_apply, if_pos rfl, hrc, hi]; decide
-      · intro r' hr' c'
-        change ((transv4 r i hri).1 * M.1) r' c' = M.1 r' c'
-        rw [transv4_mul_apply, if_neg hr']
-      · intro c' hic'
-        change ((transv4 r i hri).1 * M.1) r c' = M.1 r c'
-        rw [transv4_mul_apply, if_pos rfl, hic', add_zero]
-    · exact ⟨1, S.one_mem, by simpa using zmod2_ne_one hrc,
-        fun _ _ _ => by rw [one_mul], fun _ _ => by rw [one_mul]⟩
-  have hcol_step : ∀ (c : Fin 4) (M : GL4),
-      (∀ i j : Fin 4, j < c → M.1 i j = if i = j then 1 else 0) →
-      ∃ p ∈ S, ∀ i j : Fin 4, j ≤ c → (p * M).1 i j = if i = j then 1 else 0 := by
-    intro c M hpre
-    obtain ⟨p0, hp0, hp0_diag⟩ : ∃ p0 ∈ S, (p0 * M).1 c c = 1 ∧
-        ∀ i j : Fin 4, j < c → (p0 * M).1 i j = if i = j then 1 else 0 := by
-      by_cases hcc : M.1 c c = 1
-      · exact ⟨1, S.one_mem, by simpa using hcc, fun i j hj => by simpa using hpre i j hj⟩
-      · have hcc0 : M.1 c c = 0 := zmod2_ne_one hcc
-        obtain ⟨r, hcr, hrc1⟩ := gl4_pivot_exists M c hpre
-        have hcr_ne : c ≠ r := fun h => hcc (h ▸ hrc1)
-        refine ⟨transv4 c r hcr_ne, hmem c r hcr_ne, ?_, ?_⟩
-        · change ((transv4 c r hcr_ne).1 * M.1) c c = 1
-          rw [transv4_mul_apply, if_pos rfl, hcc0, hrc1]; decide
-        · intro i j hj
-          change ((transv4 c r hcr_ne).1 * M.1) i j = if i = j then 1 else 0
-          rw [transv4_mul_apply]
-          by_cases hic : i = c
-          · subst hic
-            rw [if_pos rfl, hpre i j hj, hpre r j hj, if_neg (Fin.ne_of_gt hj)]
-            have hrj : r ≠ j := fun h => absurd hcr (by subst h; exact not_le_of_gt hj)
-            rw [if_neg hrj]; decide
-          · rw [if_neg hic, hpre i j hj]
-    let M1 := p0 * M
-    have hM1_cc : M1.1 c c = 1 := hp0_diag.1
-    have hM1_pre : ∀ i j : Fin 4, j < c → M1.1 i j = if i = j then 1 else 0 := hp0_diag.2
-    have hclear_fin : ∀ (s : Finset (Fin 4)), c ∉ s →
-        ∃ q ∈ S, (q * M1).1 c c = 1 ∧
-          (∀ i ∈ s, (q * M1).1 i c = 0) ∧
-          (∀ i j : Fin 4, j < c → (q * M1).1 i j = if i = j then 1 else 0) := by
-      intro s
-      induction s using Finset.induction with
-      | empty => intro _; exact ⟨1, S.one_mem, by simpa using hM1_cc, by simp, fun i j hj => by simpa using hM1_pre i j hj⟩
-      | insert a s ha ih =>
-        intro hca
-        have hac : a ≠ c := fun h => hca (h ▸ Finset.mem_insert_self a s)
-        have hcs : c ∉ s := fun h => hca (Finset.mem_insert_of_mem h)
-        obtain ⟨q, hq, hqcc, hqs, hqpre⟩ := ih hcs
-        obtain ⟨t, ht, htac, hto, htpre⟩ := hclear a c c hac (q * M1) hqcc
-        refine ⟨t * q, S.mul_mem ht hq, ?_, ?_, ?_⟩
-        · rw [mul_assoc, hto c hac.symm c]; exact hqcc
-        · intro i hi
-          rcases Finset.mem_insert.mp hi with rfl | his
-          · rw [mul_assoc]; exact htac
-          · rw [mul_assoc, hto i (fun h => ha (h ▸ his)) c]; exact hqs i his
-        · intro i j hj
-          rw [mul_assoc]
-          by_cases hia : i = a
-          · subst hia
-            rw [htpre j (by rw [hqpre c j hj, if_neg (Fin.ne_of_gt hj)])]
-            exact hqpre i j hj
-          · rw [hto i hia j]; exact hqpre i j hj
-    obtain ⟨q, hq, hqcc, hqclear, hqpre⟩ := hclear_fin (Finset.univ.erase c) (Finset.notMem_erase c _)
-    refine ⟨q * p0, S.mul_mem hq hp0, ?_⟩
-    intro i j hj
-    rw [mul_assoc]
-    change (q * M1).1 i j = if i = j then 1 else 0
-    rcases lt_or_eq_of_le hj with hlt | rfl
-    · exact hqpre i j hlt
-    · by_cases hic : i = j
-      · subst hic; rw [if_pos rfl]; exact hqcc
-      · rw [if_neg hic]; exact hqclear i (Finset.mem_erase.mpr ⟨hic, Finset.mem_univ i⟩)
-  rw [eq_top_iff]
-  intro g _
-  obtain ⟨p0, hp0, h0⟩ := hcol_step 0 g (fun _ j hj => absurd hj (Nat.not_lt_zero _))
-  obtain ⟨p1, hp1, h1⟩ := hcol_step 1 (p0 * g) (fun i j hj => h0 i j (Nat.le_of_lt_succ hj))
-  obtain ⟨p2, hp2, h2⟩ := hcol_step 2 (p1 * (p0 * g)) (fun i j hj => h1 i j (Nat.le_of_lt_succ hj))
-  obtain ⟨p3, hp3, h3⟩ := hcol_step 3 (p2 * (p1 * (p0 * g))) (fun i j hj => h2 i j (Nat.le_of_lt_succ hj))
-  have hid : p3 * (p2 * (p1 * (p0 * g))) = 1 := by
-    ext i j
-    exact h3 i j (Fin.is_le j)
-  have hprod : p3 * p2 * p1 * p0 ∈ S := S.mul_mem (S.mul_mem (S.mul_mem hp3 hp2) hp1) hp0
-  have hg_eq : g = (p3 * p2 * p1 * p0)⁻¹ := by
-    symm
-    apply inv_eq_of_mul_eq_one_right
-    calc (p3 * p2 * p1 * p0) * g = p3 * (p2 * (p1 * (p0 * g))) := by simp only [mul_assoc]
-      _ = 1 := hid
-  rw [hg_eq]
-  exact S.inv_mem hprod
+    Subgroup.closure { g : GL4 | ∃ (i j : Fin 4) (hij : i ≠ j), g = transv4 i j hij } = ⊤ :=
+  Oeisa364917M3.closure_binary_transvections 4 transv4 (fun _ _ _ => rfl)
 
 def H4 : Subgroup GL4 where
   carrier := { g : GL4 | ∃ σ : A8, ∀ a : Fin 8,
@@ -2698,150 +1973,6 @@ noncomputable def Φ : GL4 →* A8 where
       refine Finset.image_congr fun m _ => mulMask_mul _ _ m
     rw [him, Φ_spec g2 a, Φ_spec g1 ((Φ_fun g2).1 a)]
     rfl)
-
-lemma det2_zero_kernel : ∀ a b c d x y : ZMod 2,
-    a * d + b * c = 1 → x * b + y * a = 0 → x * d + y * c = 0 → x = 0 ∧ y = 0 := by
-  decide
-
-def pairOf : Fin 4 → Fin 4 → Fin 6
-  | 0, 1 => 0 | 1, 0 => 0
-  | 0, 2 => 1 | 2, 0 => 1
-  | 0, 3 => 2 | 3, 0 => 2
-  | 1, 2 => 3 | 2, 1 => 3
-  | 1, 3 => 4 | 3, 1 => 4
-  | 2, 3 => 5 | 3, 2 => 5
-  | _, _ => 0
-
-lemma pairIdx_pairOf (i j : Fin 4) (hij : i ≠ j) :
-    pairIdx (pairOf i j) = (i, j) ∨ pairIdx (pairOf i j) = (j, i) := by
-  fin_cases i <;> fin_cases j <;>
-    first | exact absurd rfl hij | (dsimp [pairIdx, pairOf]; decide)
-
-lemma pairOf_eq_iff (i j k l : Fin 4) (hij : i ≠ j) (hkl : k ≠ l) :
-    pairOf i j = pairOf k l ↔ (i = k ∧ j = l) ∨ (i = l ∧ j = k) := by
-  revert i j k l hij hkl
-  decide
-
-lemma wedgeMat_eq_one_imp (M : Matrix (Fin 4) (Fin 4) (ZMod 2)) (hW : wedgeMat M = 1) : M = 1 := by
-  have hent : ∀ i j k l : Fin 4, i ≠ j → k ≠ l →
-      M i k * M j l + M i l * M j k =
-        if (i = k ∧ j = l) ∨ (i = l ∧ j = k) then 1 else 0 := by
-    intro i j k l hij hkl
-    have hrow : M i k * M j l + M i l * M j k = (wedgeMat M) (pairOf i j) (pairOf k l) := by
-      rcases pairIdx_pairOf i j hij with hr | hr <;> rcases pairIdx_pairOf k l hkl with hc | hc <;>
-      · dsimp [wedgeMat]
-        rw [hr, hc]
-        try simp only [mul_comm, add_comm]
-    rw [hrow, hW, Matrix.one_apply]
-    simp only [pairOf_eq_iff i j k l hij hkl]
-  have hd2_ex : ∀ c r : Fin 4, ∃ d2 : Fin 4, d2 ≠ c ∧ d2 ≠ r := by decide
-  have hoff : ∀ r c : Fin 4, r ≠ c → M r c = 0 := by
-    intro r c hrc
-    obtain ⟨d2, hd2c, hd2r⟩ := hd2_ex c r
-    have h1 := hent r d2 r d2 hd2r.symm hd2r.symm
-    have h2 := hent r d2 c r hd2r.symm hrc.symm
-    have h3 := hent r d2 c d2 hd2r.symm hd2c.symm
-    have h1' : M r r * M d2 d2 + M d2 r * M r d2 = 1 := by
-      simpa [hd2r, hd2r.symm, mul_comm] using h1
-    have h2' : M r c * M d2 r + M d2 c * M r r = 0 := by
-      have hc1 : ¬((r = c ∧ d2 = r) ∨ (r = r ∧ d2 = c)) := by
-        rintro (⟨h, _⟩ | ⟨_, h⟩) <;> [exact hrc h; exact hd2c h]
-      rw [if_neg hc1] at h2
-      simpa [mul_comm] using h2
-    have h3' : M r c * M d2 d2 + M d2 c * M r d2 = 0 := by
-      have hc2 : ¬((r = c ∧ d2 = d2) ∨ (r = d2 ∧ d2 = c)) := by
-        rintro (⟨h, _⟩ | ⟨_, h⟩) <;> [exact hrc h; exact hd2c h]
-      rw [if_neg hc2] at h3
-      simpa [mul_comm] using h3
-    exact (det2_zero_kernel (M r r) (M d2 r) (M r d2) (M d2 d2) (M r c) (M d2 c) h1' h2' h3').1
-  ext i j
-  by_cases hij : i = j
-  · subst hij
-    rw [Matrix.one_apply_eq]
-    have hd_ex : ∀ c : Fin 4, ∃ d : Fin 4, d ≠ c := by decide
-    obtain ⟨d, hdc⟩ := hd_ex i
-    have h1 := hent i d i d hdc.symm hdc.symm
-    have h1' : M i i * M d d + M i d * M d i = 1 := by simpa using h1
-    rw [hoff i d hdc.symm, hoff d i hdc, mul_zero, add_zero] at h1'
-    by_contra hne
-    have h0 := zmod2_ne_one hne
-    rw [h0, zero_mul] at h1'
-    revert h1'; decide
-  · rw [Matrix.one_apply_ne hij, hoff i j hij]
-
-lemma basis_span_starMasks : ∀ k : Fin 6, ∃ b0 b1 b2 b3 b4 b5 : Bool,
-    (Pi.single k (1 : ZMod 2) : Fin 6 → ZMod 2) =
-      (if b0 then maskToVec 12 else 0) + (if b1 then maskToVec 26 else 0) +
-      (if b2 then maskToVec 54 else 0) + (if b3 then maskToVec 57 else 0) +
-      (if b4 then maskToVec 37 else 0) + (if b5 then maskToVec 43 else 0) := by
-  decide
-
-lemma Φ_injective : Function.Injective Φ := by
-  rw [injective_iff_map_eq_one]
-  intro g hg
-  have hfix_pair : ∀ a b : Fin 8, ∀ m : Fin 64,
-      starMasks a ∩ starMasks b = {m} → mulMask (wedgeMat g.1) m = m := by
-    intro a b m hab
-    have ha : mulMask (wedgeMat g.1) m ∈ starMasks a := by
-      have hspec := Φ_spec g a
-      change Finset.image (mulMask (wedgeMat g.1)) (starMasks a) = starMasks (((Φ g).1) a) at hspec
-      rw [hg] at hspec
-      change Finset.image (mulMask (wedgeMat g.1)) (starMasks a) = starMasks a at hspec
-      rw [← hspec]
-      exact Finset.mem_image_of_mem _ (Finset.mem_of_mem_inter_left (hab ▸ Finset.mem_singleton_self m))
-    have hb : mulMask (wedgeMat g.1) m ∈ starMasks b := by
-      have hspec := Φ_spec g b
-      change Finset.image (mulMask (wedgeMat g.1)) (starMasks b) = starMasks (((Φ g).1) b) at hspec
-      rw [hg] at hspec
-      change Finset.image (mulMask (wedgeMat g.1)) (starMasks b) = starMasks b at hspec
-      rw [← hspec]
-      exact Finset.mem_image_of_mem _ (Finset.mem_of_mem_inter_right (hab ▸ Finset.mem_singleton_self m))
-    have hin : mulMask (wedgeMat g.1) m ∈ starMasks a ∩ starMasks b := Finset.mem_inter.mpr ⟨ha, hb⟩
-    rw [hab, Finset.mem_singleton] at hin
-    exact hin
-  have hfix_vec : ∀ m ∈ ({12, 26, 54, 57, 37, 43} : Finset (Fin 64)),
-      (wedgeMat g.1).mulVec (maskToVec m) = maskToVec m := by
-    have hm12 : mulMask (wedgeMat g.1) 12 = 12 := hfix_pair 0 1 12 (by decide)
-    have hm26 : mulMask (wedgeMat g.1) 26 = 26 := hfix_pair 0 2 26 (by decide)
-    have hm54 : mulMask (wedgeMat g.1) 54 = 54 := hfix_pair 0 3 54 (by decide)
-    have hm57 : mulMask (wedgeMat g.1) 57 = 57 := hfix_pair 0 4 57 (by decide)
-    have hm37 : mulMask (wedgeMat g.1) 37 = 37 := hfix_pair 0 5 37 (by decide)
-    have hm43 : mulMask (wedgeMat g.1) 43 = 43 := hfix_pair 0 6 43 (by decide)
-    have toVec : ∀ m : Fin 64, mulMask (wedgeMat g.1) m = m →
-        (wedgeMat g.1).mulVec (maskToVec m) = maskToVec m := by
-      intro m hm
-      calc (wedgeMat g.1).mulVec (maskToVec m)
-          = maskToVec (vecToMask ((wedgeMat g.1).mulVec (maskToVec m))) := (maskToVec_vecToMask _).symm
-        _ = maskToVec (mulMask (wedgeMat g.1) m) := rfl
-        _ = maskToVec m := by rw [hm]
-    intro m hm
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hm
-    rcases hm with rfl | rfl | rfl | rfl | rfl | rfl
-    · exact toVec 12 hm12
-    · exact toVec 26 hm26
-    · exact toVec 54 hm54
-    · exact toVec 57 hm57
-    · exact toVec 37 hm37
-    · exact toVec 43 hm43
-  have hW1 : wedgeMat g.1 = 1 := by
-    ext i j
-    obtain ⟨b0, b1, b2, b3, b4, b5, hj⟩ := basis_span_starMasks j
-    have hmul_ite : ∀ (b : Bool) (v : Fin 6 → ZMod 2),
-        (wedgeMat g.1).mulVec (if b then v else 0) = if b then (wedgeMat g.1).mulVec v else 0 := by
-      intro b v; cases b <;> simp [Matrix.mulVec_zero]
-    have hmv : (wedgeMat g.1).mulVec (Pi.single j 1) = Pi.single j 1 := by
-      conv_lhs => rw [hj]
-      simp only [Matrix.mulVec_add, hmul_ite]
-      rw [hfix_vec 12 (by simp), hfix_vec 26 (by simp), hfix_vec 54 (by simp),
-          hfix_vec 57 (by simp), hfix_vec 37 (by simp), hfix_vec 43 (by simp)]
-      exact hj.symm
-    have hi := congrFun hmv i
-    rw [Matrix.mulVec_single_one, Matrix.col_apply] at hi
-    rw [hi, Matrix.one_apply]
-    by_cases hij : i = j
-    · subst hij; simp
-    · simp [hij]
-  exact Units.ext (wedgeMat_eq_one_imp g.1 hW1)
 
 def c3 (a b c : Fin 8) : Equiv.Perm (Fin 8) := Equiv.swap a b * Equiv.swap b c
 
@@ -3134,11 +2265,15 @@ lemma Φ_surjective : Function.Surjective Φ := by
   · exact ⟨G6, Φ_G6⟩
   · exact ⟨G7, Φ_G7⟩
 
-noncomputable def gl4EquivA8 : GL4 ≃* A8 :=
-  MulEquiv.ofBijective Φ ⟨Φ_injective, Φ_surjective⟩
-
 lemma card_GL4 : Nat.card GL4 = 20160 := by
-  rw [Nat.card_congr gl4EquivA8.toEquiv, nat_card_alternatingGroup]
+  rw [Matrix.card_GL_field, ZMod.card]
+  decide
+
+noncomputable def gl4EquivA8 : GL4 ≃* A8 := by
+  apply MulEquiv.ofBijective Φ
+  apply (Nat.bijective_iff_surjective_and_card _).mpr
+  refine ⟨Φ_surjective, ?_⟩
+  rw [card_GL4, nat_card_alternatingGroup]
   norm_num
 
 lemma center_A8 : Subgroup.center A8 = ⊥ :=
@@ -4256,46 +3391,8 @@ lemma hom_GL2_to_C2Pow (r : ℕ) (h : GL2 →* C2Pow r) (g : GL2) :
   · have h2 : gB2 = gW * gJ := Units.ext (by decide)
     rw [if_neg (by rw [sgnGL2Hom_gB2]; decide), h2, map_mul, hw1, one_mul]
 
-def centerTwo (A : Type*) [Group A] : Subgroup A where
-  carrier := {z : A | z ∈ Subgroup.center A ∧ z ^ 2 = 1}
-  mul_mem' := by
-    rintro x y ⟨hx, hx2⟩ ⟨hy, hy2⟩
-    refine ⟨Subgroup.mul_mem _ hx hy, ?_⟩
-    have hc : x * y = y * x := (Subgroup.mem_center_iff.mp hx y).symm
-    calc (x * y) ^ 2 = x * y * (x * y) := sq (x * y)
-      _ = x * (y * x) * y := by group
-      _ = x * (x * y) * y := by rw [hc]
-      _ = x ^ 2 * y ^ 2 := by rw [sq, sq]; group
-      _ = 1 := by rw [hx2, hy2, mul_one]
-  one_mem' := ⟨Subgroup.one_mem _, one_pow 2⟩
-  inv_mem' := by
-    rintro x ⟨hx, hx2⟩
-    refine ⟨Subgroup.inv_mem _ hx, ?_⟩
-    rw [inv_pow, hx2, inv_one]
-
-def centerTwoAct (A : Type*) [Group A] : MulAut A →* MulAut (centerTwo A) where
-  toFun φ :=
-    { toFun := fun z => ⟨φ z.1, by
-        rcases z.2 with ⟨hz, hz2⟩
-        refine ⟨?_, ?_⟩
-        · rw [Subgroup.mem_center_iff]
-          intro a
-          have hc := congrArg φ (Subgroup.mem_center_iff.mp hz (φ.symm a))
-          simpa [map_mul] using hc
-        · rw [← map_pow, hz2, map_one]⟩
-      invFun := fun z => ⟨φ.symm z.1, by
-        rcases z.2 with ⟨hz, hz2⟩
-        refine ⟨?_, ?_⟩
-        · rw [Subgroup.mem_center_iff]
-          intro a
-          have hc := congrArg φ.symm (Subgroup.mem_center_iff.mp hz (φ a))
-          simpa [map_mul] using hc
-        · rw [← map_pow, hz2, map_one]⟩
-      left_inv := fun z => Subtype.ext (φ.symm_apply_apply z.1)
-      right_inv := fun z => Subtype.ext (φ.apply_symm_apply z.1)
-      map_mul' := fun x y => Subtype.ext (map_mul φ x.1 y.1) }
-  map_one' := by ext z; rfl
-  map_mul' _ _ := by ext z; rfl
+abbrev centerTwo := Oeisa364917M2.centerTwo
+abbrev centerTwoAct := Oeisa364917M2.centerTwoAct
 
 noncomputable def centerTwoSemidirectOfEquiv {G H : Type*} [Group G] [Group H] (e : G ≃* H) :
     (centerTwo G ⋊[centerTwoAct G] MulAut G) ≃*
@@ -7744,163 +6841,14 @@ noncomputable def mulAut_H7_equiv_H7 : MulAut H7 ≃* H7 :=
 
 -- Automorphisms of A2 -> A3, steps 5->6, 6->7, 7->8, and cardinalities
 noncomputable def mulAut_A2_equiv_A3 : MulAut A2 ≃* A3 := by
-  have hpres2 : ∀ (φ : MulAut A2) (v : C2Pow 2), (φ (v, 1)).2 = 1 := by
-    intro φ v
-    have hsq : (φ (v, 1)) ^ 2 = 1 := by
-      rw [← map_pow]; convert map_one φ
-      apply Prod.ext; exact c2Pow_sq_eq_one v; simp
-    have h2 : (φ (v, 1)).2 ^ 2 = 1 := congrArg Prod.snd hsq
-    change Multiplicative.toAdd ((φ (v, 1)).2 ^ 2) = 0 at h2
-    have h2' : (2 : ZMod 3) * Multiplicative.toAdd (φ (v, 1)).2 = 0 := by
-      rw [sq] at h2; change Multiplicative.toAdd (φ (v, 1)).2 + Multiplicative.toAdd (φ (v, 1)).2 = 0 at h2
-      rw [two_mul]; exact h2
-    have h3 : Multiplicative.toAdd (φ (v, 1)).2 = 0 := by
-      have hc : (2 : ZMod 3) ≠ 0 := by decide
-      exact mul_left_cancel₀ hc (h2'.trans (mul_zero _).symm)
-    exact Multiplicative.toAdd.injective h3
-  have hpres3 : ∀ (φ : MulAut A2) (z : Multiplicative (ZMod 3)), (φ (1, z)).1 = 1 := by
-    intro φ z
-    have h3 : (φ (1, z)) ^ 3 = 1 := by
-      rw [← map_pow]; convert map_one φ; apply Prod.ext
-      · simp
-      · apply Multiplicative.toAdd.injective
-        change (3 : ℕ) • Multiplicative.toAdd z = 0
-        have h3z : ((3 : ℕ) : ZMod 3) = 0 := by decide
-        rw [nsmul_eq_mul, h3z, zero_mul]
-    have h13 : (φ (1, z)).1 ^ 3 = 1 := congrArg Prod.fst h3
-    have h12 : (φ (1, z)).1 ^ 2 = 1 := c2Pow_sq_eq_one _
-    calc (φ (1, z)).1 = (φ (1, z)).1 ^ 3 * ((φ (1, z)).1 ^ 2)⁻¹ := by group
-      _ = 1 := by rw [h13, h12, inv_one, mul_one]
-  let e1 : MulAut A2 ≃* MulAut (C2Pow 2) × MulAut (Multiplicative (ZMod 3)) :=
-    { toFun := fun φ =>
-        ( { toFun := fun v => (φ (v, 1)).1
-            invFun := fun v => (φ.symm (v, 1)).1
-            left_inv := fun v => by
-              dsimp only
-              have h1 : (φ (v, 1)) = ((φ (v, 1)).1, 1) := Prod.ext rfl (hpres2 φ v)
-              have h2 := congrArg Prod.fst (φ.symm_apply_apply (v, 1))
-              rwa [h1] at h2
-            right_inv := fun v => by
-              dsimp only
-              have h1 : (φ.symm (v, 1)) = ((φ.symm (v, 1)).1, 1) := Prod.ext rfl (hpres2 φ.symm v)
-              have h2 := congrArg Prod.fst (φ.apply_symm_apply (v, 1))
-              rwa [h1] at h2
-            map_mul' := fun x y => by
-              have hm : (x * y, (1 : Multiplicative (ZMod 3))) = (x, 1) * (y, 1) := Prod.ext rfl (mul_one 1).symm
-              rw [hm, map_mul]; rfl },
-          { toFun := fun z => (φ (1, z)).2
-            invFun := fun z => (φ.symm (1, z)).2
-            left_inv := fun z => by
-              dsimp only
-              have h1 : (φ (1, z)) = (1, (φ (1, z)).2) := Prod.ext (hpres3 φ z) rfl
-              have h2 := congrArg Prod.snd (φ.symm_apply_apply (1, z))
-              rwa [h1] at h2
-            right_inv := fun z => by
-              dsimp only
-              have h1 : (φ.symm (1, z)) = (1, (φ.symm (1, z)).2) := Prod.ext (hpres3 φ.symm z) rfl
-              have h2 := congrArg Prod.snd (φ.apply_symm_apply (1, z))
-              rwa [h1] at h2
-            map_mul' := fun x y => by
-              have hm : ((1 : C2Pow 2), x * y) = (1, x) * (1, y) := Prod.ext (mul_one 1).symm rfl
-              rw [hm, map_mul]; rfl } )
-      invFun := fun ⟨α, β⟩ =>
-        { toFun := fun ⟨v, z⟩ => (α v, β z)
-          invFun := fun ⟨v, z⟩ => (α.symm v, β.symm z)
-          left_inv := fun ⟨v, z⟩ => Prod.ext (α.symm_apply_apply v) (β.symm_apply_apply z)
-          right_inv := fun ⟨v, z⟩ => Prod.ext (α.apply_symm_apply v) (β.apply_symm_apply z)
-          map_mul' := fun ⟨v1, z1⟩ ⟨v2, z2⟩ => Prod.ext (map_mul α v1 v2) (map_mul β z1 z2) }
-      left_inv := fun φ => by
-        apply MulEquiv.ext; rintro ⟨v, z⟩
-        have hm : (v, z) = (v, 1) * (1, z) := Prod.ext (mul_one v).symm (one_mul z).symm
-        have hp2 : φ (v, 1) = ((φ (v, 1)).1, 1) := Prod.ext rfl (hpres2 φ v)
-        have hp3 : φ (1, z) = (1, (φ (1, z)).2) := Prod.ext (hpres3 φ z) rfl
-        conv_rhs => rw [hm, map_mul, hp2, hp3]
-        apply Prod.ext <;> [change (φ (v, 1)).1 = (φ (v, 1)).1 * 1; change (φ (1, z)).2 = 1 * (φ (1, z)).2] <;> simp
-      right_inv := fun ⟨α, β⟩ => by apply Prod.ext <;> apply MulEquiv.ext <;> intro x <;> rfl
-      map_mul' := fun φ1 φ2 => by
-        apply Prod.ext <;> apply MulEquiv.ext <;> intro x
-        · have hp : φ2 (x, 1) = ((φ2 (x, 1)).1, 1) := Prod.ext rfl (hpres2 φ2 x)
-          change (φ1 (φ2 (x, 1))).1 = (φ1 ((φ2 (x, 1)).1, 1)).1
-          rw [hp]
-        · have hp : φ2 (1, x) = (1, (φ2 (1, x)).2) := Prod.ext (hpres3 φ2 x) rfl
-          change (φ1 (φ2 (1, x))).2 = (φ1 (1, (φ2 (1, x)).2)).2
-          rw [hp] }
-  let z3inv : MulAut (Multiplicative (ZMod 3)) :=
-    { toFun := fun z => z⁻¹
-      invFun := fun z => z⁻¹
-      left_inv := inv_inv
-      right_inv := inv_inv
-      map_mul' := fun a b => by rw [mul_inv_rev, mul_comm] }
-  have hz3_cases : ∀ β : MulAut (Multiplicative (ZMod 3)), β = 1 ∨ β = z3inv := by
-    intro β
-    have hne : β (Multiplicative.ofAdd 1) ≠ 1 := fun h => by
-      have h0 : Multiplicative.ofAdd (1 : ZMod 3) = 1 := β.injective (h.trans (map_one β).symm)
-      have h0' := congrArg Multiplicative.toAdd h0
-      revert h0'; decide
-    have hz3 : ∀ z : ZMod 3, z = 0 ∨ z = 1 ∨ z = 2 := by decide
-    have hm : ∀ (φ : MulAut (Multiplicative (ZMod 3))),
-        (∀ x, φ x = Multiplicative.ofAdd (Multiplicative.toAdd (φ (Multiplicative.ofAdd 1)) * Multiplicative.toAdd x)) := by
-      intro φ x
-      rcases hz3 (Multiplicative.toAdd x) with hx | hx | hx
-      · have hx0 : x = 1 := Multiplicative.toAdd.injective hx
-        rw [hx0, map_one]; apply Multiplicative.toAdd.injective
-        change (0 : ZMod 3) = Multiplicative.toAdd (φ (Multiplicative.ofAdd 1)) * Multiplicative.toAdd (1 : Multiplicative (ZMod 3))
-        have h0' : Multiplicative.toAdd (1 : Multiplicative (ZMod 3)) = 0 := rfl
-        rw [h0', mul_zero]
-      · have hx1 : x = Multiplicative.ofAdd 1 := Multiplicative.toAdd.injective hx
-        rw [hx1]; apply Multiplicative.toAdd.injective
-        change Multiplicative.toAdd (φ (Multiplicative.ofAdd 1)) =
-          Multiplicative.toAdd (φ (Multiplicative.ofAdd 1)) * Multiplicative.toAdd (Multiplicative.ofAdd (1 : ZMod 3))
-        have h1' : Multiplicative.toAdd (Multiplicative.ofAdd (1 : ZMod 3)) = 1 := rfl
-        rw [h1', mul_one]
-      · have hx2 : x = Multiplicative.ofAdd 1 * Multiplicative.ofAdd 1 := Multiplicative.toAdd.injective (by
-          change Multiplicative.toAdd x = 1 + 1; rw [hx]; decide)
-        rw [hx2, map_mul]; apply Multiplicative.toAdd.injective
-        rw [← hx2, hx, toAdd_mul, ← mul_two]; rfl
-    rcases hz3 (Multiplicative.toAdd (β (Multiplicative.ofAdd 1))) with h | h | h
-    · exfalso; exact hne (Multiplicative.toAdd.injective h)
-    · left; apply MulEquiv.ext; intro x; rw [hm β x, h, one_mul]; rfl
-    · right; apply MulEquiv.ext; intro x; rw [hm β x, h]
-      apply Multiplicative.toAdd.injective
-      change 2 * Multiplicative.toAdd x = - Multiplicative.toAdd x
-      have hc : ∀ a : ZMod 3, (2 : ZMod 3) * a = -a := by decide
-      exact hc _
-  let eZ3 : MulAut (Multiplicative (ZMod 3)) ≃* C2 :=
-    { toFun := fun β => if β (Multiplicative.ofAdd 1) = Multiplicative.ofAdd 1 then 1 else Multiplicative.ofAdd 1
-      invFun := fun t => if t = 1 then 1 else z3inv
-      left_inv := fun β => by
-        change (if (if β (Multiplicative.ofAdd 1) = Multiplicative.ofAdd 1 then (1 : C2) else Multiplicative.ofAdd 1) = 1 then (1 : MulAut (Multiplicative (ZMod 3))) else z3inv) = β
-        rcases hz3_cases β with rfl | rfl
-        · rw [MulAut.one_apply, if_pos rfl, if_pos rfl]
-        · have hne : z3inv (Multiplicative.ofAdd 1) ≠ Multiplicative.ofAdd 1 := by
-            intro h; have h0 := congrArg Multiplicative.toAdd h; revert h0; decide
-          rw [if_neg hne, if_neg (by decide)]
-      right_inv := fun t => by
-        change (if (if t = (1 : C2) then (1 : MulAut (Multiplicative (ZMod 3))) else z3inv) (Multiplicative.ofAdd 1) = Multiplicative.ofAdd 1 then (1 : C2) else Multiplicative.ofAdd 1) = t
-        rcases zmod2_cases (Multiplicative.toAdd t) with ht | ht
-        · have ht1 : t = 1 := Multiplicative.toAdd.injective ht
-          rw [ht1, if_pos rfl, MulAut.one_apply, if_pos rfl]
-        · have ht1 : t = Multiplicative.ofAdd 1 := Multiplicative.toAdd.injective ht
-          have hne : t ≠ 1 := by rw [ht1]; decide
-          rw [if_neg hne]
-          have hne2 : z3inv (Multiplicative.ofAdd 1) ≠ Multiplicative.ofAdd 1 := by
-            intro h; have h0 := congrArg Multiplicative.toAdd h; revert h0; decide
-          rw [if_neg hne2, ht1]
-      map_mul' := fun β1 β2 => by
-        have hne : z3inv (Multiplicative.ofAdd 1) ≠ Multiplicative.ofAdd 1 := by
-          intro h; have h0 := congrArg Multiplicative.toAdd h; revert h0; decide
-        change (if (β1 * β2) (Multiplicative.ofAdd 1) = Multiplicative.ofAdd 1 then (1 : C2) else Multiplicative.ofAdd 1) =
-          (if β1 (Multiplicative.ofAdd 1) = Multiplicative.ofAdd 1 then (1 : C2) else Multiplicative.ofAdd 1) *
-          (if β2 (Multiplicative.ofAdd 1) = Multiplicative.ofAdd 1 then (1 : C2) else Multiplicative.ofAdd 1)
-        rcases hz3_cases β1 with rfl | rfl <;> rcases hz3_cases β2 with rfl | rfl
-        · rw [mul_one, MulAut.one_apply, if_pos rfl, mul_one]
-        · rw [one_mul, MulAut.one_apply, if_pos rfl, if_neg hne, one_mul]
-        · rw [mul_one, MulAut.one_apply, if_pos rfl, if_neg hne, mul_one]
-        · have hsq : z3inv * z3inv = 1 := by
-            apply MulEquiv.ext; intro x; exact inv_inv x
-          rw [hsq, MulAut.one_apply, if_pos rfl, if_neg hne]
-          decide }
-  exact e1.trans (MulEquiv.prodCongr gl2EquivMulAutC2Pow2.symm eZ3)
+  have h : Nat.Coprime (Nat.card (C2Pow 2)) (Nat.card (Multiplicative (ZMod 3))) := by
+    simp only [C2Pow, Nat.card_eq_fintype_card, Fintype.card_multiplicative,
+      Fintype.card_pi, ZMod.card, Finset.prod_const, Finset.card_fin]
+    decide
+  exact (Oeisa364917M1.mulAutProdOfCoprime h).trans
+    (MulEquiv.prodCongr (Oeisa364917M1.mulAutC2PowEquivGL 2)
+      (((MulAutMultiplicative (ZMod 3)).trans (ZMod.AddAutEquivUnits 3).toMultiplicative).trans
+        Oeisa364917M1.unitsThreeEquiv))
 
 noncomputable def centerTwoSemidirect_of_bot {G : Type*} [Group G] (h : centerTwo G = ⊥) :
     (centerTwo G ⋊[centerTwoAct G] MulAut G) ≃* MulAut G where
@@ -7989,20 +6937,7 @@ open CategoryTheory OMA.S_oeis_a364917
 noncomputable def centerTwoSemidirectM2ToM5 (G : Type*) [Group G] :
     (Oeisa364917M2.centerTwo G ⋊[Oeisa364917M2.centerTwoAct G] MulAut G) ≃*
       (Oeisa364917M5.centerTwo G ⋊[Oeisa364917M5.centerTwoAct G] MulAut G) :=
-  let eZ : Oeisa364917M2.centerTwo G ≃* Oeisa364917M5.centerTwo G :=
-    { toFun := fun z => ⟨z.1, z.2⟩
-      invFun := fun z => ⟨z.1, z.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl
-      map_mul' := fun _ _ => rfl }
-  { toFun := fun ⟨z, φ⟩ => ⟨eZ z, φ⟩
-    invFun := fun ⟨z, φ⟩ => ⟨eZ.symm z, φ⟩
-    left_inv := fun ⟨_, _⟩ => rfl
-    right_inv := fun ⟨_, _⟩ => rfl
-    map_mul' := fun ⟨_, _⟩ ⟨_, _⟩ => by
-      apply SemidirectProduct.ext
-      · apply Subtype.ext; rfl
-      · rfl }
+  MulEquiv.refl _
 
 lemma card_mulAut_of_index_two {G : Type*} [Group G] [Finite G]
     (hC : Subgroup.center G = ⊥)
